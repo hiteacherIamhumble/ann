@@ -17,11 +17,11 @@ set -e
 #   eth3d:     5 samples/scene, seeds 30-34, 1 epoch (from V10)
 #
 # Usage:
-#   ./scripts/run_vggt.sh [train|benchmark_lora|all]
-#   ./scripts/run_vggt.sh train_scannetpp
-#   ./scripts/run_vggt.sh train_hiroom
-#   ./scripts/run_vggt.sh train_7scenes
-#   ./scripts/run_vggt.sh train_eth3d
+#   ./scripts/run_vggt_per_dataset.sh [train|benchmark_lora|all]
+#   ./scripts/run_vggt_per_dataset.sh train_scannetpp
+#   ./scripts/run_vggt_per_dataset.sh train_hiroom
+#   ./scripts/run_vggt_per_dataset.sh train_7scenes
+#   ./scripts/run_vggt_per_dataset.sh train_eth3d
 #
 # =============================================================================
 

@@ -4,7 +4,7 @@ This repository is the active Free-Geometry workflow for DA3 and VGGT:
 
 - training: `scripts/train_da3.py`, `scripts/train_vggt.py`
 - single-model benchmark: `scripts/benchmark_da3.py`, `scripts/benchmark_vggt.py`
-- all-in-one runners: `scripts/run_da3.sh`, `scripts/run_vggt.sh`
+- all-in-one runners: `scripts/run_da3_per_dataset.sh`, `scripts/run_vggt_per_dataset.sh`
 - shared multiview benchmark + visualization:
   `scripts/benchmark_multiview_all_datasets.py` and `scripts/visualize_free_geometry.py`
 
@@ -12,12 +12,143 @@ The multiview benchmark and the visualizer must use the same `results/` root.
 
 ## Table of Contents
 
+- [Free-Geo modes](#free-geo-modes)
+- [Shared Results Benchmark + Visualization](#shared-results-benchmark--visualization)
 - [1. Installation](#1-installation)
 - [2. Free-Geometry Training](#2-free-geometry-training)
 - [3. Free-Geometry Benchmark](#3-free-geometry-benchmark)
-- [4. All-In-One Runners](#4-all-in-one-runners)
-- [5. Shared Results Benchmark + Visualization](#5-shared-results-benchmark--visualization)
+- [4. Per Dataset Runners](#4-per-dataset-runners)
 - [Directory Summary](#directory-summary)
+
+## Free-Geo modes
+
+Free-Geo has two supported execution modes:
+
+- Per dataset: train one adapter per dataset and evaluate it on that dataset.
+- Per scene: train one adapter per scene and evaluate it on the same scene.
+
+Per dataset runners:
+
+```bash
+bash scripts/run_da3_per_dataset.sh all
+bash scripts/run_vggt_per_dataset.sh all
+```
+
+Per scene runners:
+
+```bash
+bash scripts/run_da3_per_scene.sh benchmark_all
+bash scripts/run_vggt_per_scene.sh all
+```
+
+DA3 per scene training is currently split by dataset group:
+
+```bash
+bash scripts/run_da3_per_scene_7scenes.sh all
+bash scripts/run_da3_per_scene_other_datasets.sh all
+```
+
+Use `scripts/run_da3_per_scene.sh` as the single DA3 all-dataset per scene evaluation entry after those checkpoints exist. VGGT already has a single all-dataset per scene train/eval entry: `scripts/run_vggt_per_scene.sh`.
+
+## Shared Results Benchmark + Visualization
+
+Use these two scripts together:
+
+- `scripts/benchmark_multiview_all_datasets.py`
+- `scripts/visualize_free_geometry.py`
+
+They must point to the same `results/` root.
+
+### Example: DA3 baseline and Free-Geometry results
+
+Run baseline:
+
+```bash
+python scripts/benchmark_multiview_all_datasets.py \
+  --model_family da3 \
+  --no_lora \
+  --datasets hiroom scannetpp \
+  --view_counts 8 16 32 \
+  --seed 43 \
+  --results_root results \
+  --work_dir results/multiview_da3_hiroom_scannetpp_base_fixed
+```
+
+Run Free-Geometry:
+
+```bash
+python scripts/benchmark_multiview_all_datasets.py \
+  --model_family da3 \
+  --datasets hiroom scannetpp \
+  --view_counts 8 16 32 \
+  --seed 43 \
+  --lora_path checkpoints/da3_hiroom/epoch_5_lora.pt \
+  --results_root results \
+  --work_dir results/multiview_da3_hiroom_scannetpp_lora_fixed
+```
+
+Visualize from the same `results/` root:
+
+```bash
+python scripts/visualize_free_geometry.py \
+  --model_family da3 \
+  --dataset hiroom \
+  --frames 16 \
+  --seed 43 \
+  --results_root results \
+  --host 127.0.0.1 \
+  --port 7860
+```
+
+Open:
+
+```text
+http://127.0.0.1:7860
+```
+
+### Example: VGGT baseline and Free-Geometry results
+
+Run baseline:
+
+```bash
+python scripts/benchmark_multiview_all_datasets.py \
+  --model_family vggt \
+  --no_lora \
+  --datasets hiroom scannetpp \
+  --view_counts 8 16 32 \
+  --seed 43 \
+  --results_root results \
+  --work_dir results/multiview_vggt_hiroom_scannetpp_base_fixed
+```
+
+Run Free-Geometry:
+
+```bash
+python scripts/benchmark_multiview_all_datasets.py \
+  --model_family vggt \
+  --datasets hiroom scannetpp \
+  --view_counts 8 16 32 \
+  --seed 43 \
+  --lora_path checkpoints/vggt_hiroom/epoch_3_lora.pt \
+  --lora_rank 32 \
+  --lora_alpha 32 \
+  --lora_layers_start 0 \
+  --results_root results \
+  --work_dir results/multiview_vggt_hiroom_scannetpp_lora_fixed
+```
+
+Visualize from the same `results/` root:
+
+```bash
+python scripts/visualize_free_geometry.py \
+  --model_family vggt \
+  --dataset hiroom \
+  --frames 16 \
+  --seed 43 \
+  --results_root results \
+  --host 127.0.0.1 \
+  --port 7860
+```
 
 ## 1. Installation
 
@@ -126,7 +257,7 @@ python scripts/train_vggt.py \
 
 Notes:
 
-- `scripts/run_da3.sh` and `scripts/run_vggt.sh` are the easiest way to reproduce the repo’s tuned dataset settings.
+- `scripts/run_da3_per_dataset.sh` and `scripts/run_vggt_per_dataset.sh` are the easiest way to reproduce the repo’s tuned dataset settings.
 - Adapter checkpoints are saved as `epoch_*_lora.pt` and `latest_lora.pt`.
 
 ## 3. Free-Geometry Benchmark
@@ -165,17 +296,17 @@ python scripts/benchmark_vggt.py \
 
 Use baseline evaluation by omitting `--lora_path` for VGGT, or by using the baseline path in the all-in-one DA3 runner.
 
-## 4. All-In-One Runners
+## 4. Per Dataset Runners
 
 ### DA3
 
 ```bash
-bash scripts/run_da3.sh train
-bash scripts/run_da3.sh train_hiroom
-bash scripts/run_da3.sh benchmark_baseline
-bash scripts/run_da3.sh benchmark_lora
-bash scripts/run_da3.sh benchmark_all
-bash scripts/run_da3.sh all
+bash scripts/run_da3_per_dataset.sh train
+bash scripts/run_da3_per_dataset.sh train_hiroom
+bash scripts/run_da3_per_dataset.sh benchmark_baseline
+bash scripts/run_da3_per_dataset.sh benchmark_lora
+bash scripts/run_da3_per_dataset.sh benchmark_all
+bash scripts/run_da3_per_dataset.sh all
 ```
 
 Default DA3 outputs:
@@ -186,118 +317,18 @@ Default DA3 outputs:
 ### VGGT
 
 ```bash
-bash scripts/run_vggt.sh train
-bash scripts/run_vggt.sh train_hiroom
-bash scripts/run_vggt.sh benchmark_base
-bash scripts/run_vggt.sh benchmark_lora
-bash scripts/run_vggt.sh benchmark
-bash scripts/run_vggt.sh all
+bash scripts/run_vggt_per_dataset.sh train
+bash scripts/run_vggt_per_dataset.sh train_hiroom
+bash scripts/run_vggt_per_dataset.sh benchmark_base
+bash scripts/run_vggt_per_dataset.sh benchmark_lora
+bash scripts/run_vggt_per_dataset.sh benchmark
+bash scripts/run_vggt_per_dataset.sh all
 ```
 
 Default VGGT outputs:
 
 - checkpoints: `checkpoints/all_vggt_v3/{dataset}/`
 - benchmark outputs: `workspace/all_vggt_v3/`
-
-## 5. Shared Results Benchmark + Visualization
-
-Use these two scripts together:
-
-- `scripts/benchmark_multiview_all_datasets.py`
-- `scripts/visualize_free_geometry.py`
-
-They must point to the same `results/` root.
-
-### Example: DA3 baseline and Free-Geometry results
-
-Run baseline:
-
-```bash
-python scripts/benchmark_multiview_all_datasets.py \
-  --model_family da3 \
-  --no_lora \
-  --datasets hiroom scannetpp \
-  --view_counts 8 16 32 \
-  --seed 43 \
-  --results_root results \
-  --work_dir results/multiview_da3_hiroom_scannetpp_base_fixed
-```
-
-Run Free-Geometry:
-
-```bash
-python scripts/benchmark_multiview_all_datasets.py \
-  --model_family da3 \
-  --datasets hiroom scannetpp \
-  --view_counts 8 16 32 \
-  --seed 43 \
-  --lora_path checkpoints/da3_hiroom/epoch_5_lora.pt \
-  --results_root results \
-  --work_dir results/multiview_da3_hiroom_scannetpp_lora_fixed
-```
-
-Visualize from the same `results/` root:
-
-```bash
-python scripts/visualize_free_geometry.py \
-  --model_family da3 \
-  --dataset hiroom \
-  --frames 16 \
-  --seed 43 \
-  --results_root results \
-  --host 127.0.0.1 \
-  --port 7860
-```
-
-Open:
-
-```text
-http://127.0.0.1:7860
-```
-
-### Example: VGGT baseline and Free-Geometry results
-
-Run baseline:
-
-```bash
-python scripts/benchmark_multiview_all_datasets.py \
-  --model_family vggt \
-  --no_lora \
-  --datasets hiroom scannetpp \
-  --view_counts 8 16 32 \
-  --seed 43 \
-  --results_root results \
-  --work_dir results/multiview_vggt_hiroom_scannetpp_base_fixed
-```
-
-Run Free-Geometry:
-
-```bash
-python scripts/benchmark_multiview_all_datasets.py \
-  --model_family vggt \
-  --datasets hiroom scannetpp \
-  --view_counts 8 16 32 \
-  --seed 43 \
-  --lora_path checkpoints/vggt_hiroom/epoch_3_lora.pt \
-  --lora_rank 32 \
-  --lora_alpha 32 \
-  --lora_layers_start 0 \
-  --results_root results \
-  --work_dir results/multiview_vggt_hiroom_scannetpp_lora_fixed
-```
-
-Visualize from the same `results/` root:
-
-```bash
-python scripts/visualize_free_geometry.py \
-  --model_family vggt \
-  --dataset hiroom \
-  --frames 16 \
-  --seed 43 \
-  --results_root results \
-  --host 127.0.0.1 \
-  --port 7860
-```
 
 ## Directory Summary
 

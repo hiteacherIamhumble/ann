@@ -39,6 +39,9 @@ def _wait_for_file_ready(path: str, timeout: float = 3.0, interval: float = 0.2)
     start = time.time()
     while time.time() - start < timeout:
         time.sleep(interval)
+        if not os.path.exists(path):
+            stable_count = 0
+            continue
         size = os.path.getsize(path)
         if size == last_size and size > 0:
             stable_count += 1
@@ -133,4 +136,3 @@ class Dataset:
             mode: Fusion mode ("recon_unposed" or "recon_posed")
         """
         raise NotImplementedError
-

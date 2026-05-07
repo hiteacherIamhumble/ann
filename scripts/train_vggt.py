@@ -711,6 +711,7 @@ def main() -> None:
         choices=["scannetpp", "eth3d", "7scenes", "hiroom", "dtu"],
     )
     parser.add_argument("--samples_per_scene", type=int, default=4)
+    parser.add_argument("--scenes", nargs="+", default=None, help="Optional scene filter for per-scene TTA")
     parser.add_argument("--seeds_list", type=int, nargs="+", default=None)
     parser.add_argument("--batch_size", type=int, default=1)
     parser.add_argument("--num_workers", type=int, default=4)
@@ -806,6 +807,7 @@ def main() -> None:
         samples_per_scene=args.samples_per_scene,
         seed=args.seed,
         seeds_list=args.seeds_list,
+        scenes=args.scenes,
     )
     train_loader = DataLoader(
         train_dataset,

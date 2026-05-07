@@ -20,6 +20,13 @@ import json
 import os
 import sys
 
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+os.environ.setdefault("HF_HUB_ENDPOINT", os.environ["HF_ENDPOINT"])
+os.environ.setdefault("HF_HOME", os.path.join(PROJECT_ROOT, ".cache", "huggingface"))
+os.environ.setdefault("HF_HUB_CACHE", os.path.join(os.environ["HF_HOME"], "hub"))
+os.environ.setdefault("TRANSFORMERS_CACHE", os.environ["HF_HUB_CACHE"])
+
 import torch
 
 # Add src to path
@@ -80,11 +87,13 @@ class LoRADepthAnything3:
             patch_swiglu_mlp_for_lora=False,
         )
 
-        # Load LoRA weights
-        if lora_path and os.path.exists(lora_path):
+        # Load LoRA weights. If the camera token was frozen during training,
+        # save_lora_weights only writes the PEFT adapter directory.
+        peft_path = lora_path.replace(".pt", "_peft") if lora_path else None
+        if lora_path and (os.path.exists(lora_path) or (peft_path and os.path.isdir(peft_path))):
             self.student.load_lora_weights(lora_path)
         else:
-            raise FileNotFoundError(f"LoRA weights not found: {lora_path}")
+            raise FileNotFoundError(f"LoRA weights not found: {lora_path} or {peft_path}")
 
         # Merge LoRA into base weights so fused SwiGLU reads the merged weights directly
         peft_model = self.student.da3.model.backbone.pretrained

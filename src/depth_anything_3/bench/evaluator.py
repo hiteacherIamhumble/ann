@@ -26,6 +26,7 @@ import json
 import os
 import random
 import time
+import zipfile
 from typing import Dict as TDict, Iterable, List
 
 import numpy as np
@@ -192,16 +193,19 @@ class Evaluator:
 
             if need_unposed:
                 export_dir = self._export_dir(data, scene, posed=False)
+                self._remove_stale_export(export_dir)
                 api.inference(
                     scene_data.image_files,
                     export_dir=export_dir,
                     export_format=export_format,
                     ref_view_strategy=self.ref_view_strategy,
                 )
+                self._wait_for_export(export_dir)
                 self._save_gt_meta(export_dir, scene_data)
 
             if need_posed:
                 export_dir = self._export_dir(data, scene, posed=True)
+                self._remove_stale_export(export_dir)
                 api.inference(
                     scene_data.image_files,
                     scene_data.extrinsics,
@@ -210,6 +214,7 @@ class Evaluator:
                     export_format=export_format,
                     ref_view_strategy=self.ref_view_strategy,
                 )
+                self._wait_for_export(export_dir)
                 self._save_gt_meta(export_dir, scene_data)
 
             scene_time = time.time() - scene_start
@@ -422,6 +427,33 @@ class Evaluator:
             intrinsics=scene_data.intrinsics,
             image_files=np.array(scene_data.image_files, dtype=object),
         )
+
+    def _remove_stale_export(self, export_dir: str) -> None:
+        """Remove previous mini_npz output so async export waits on the current run."""
+        result_path = os.path.join(export_dir, "exports", "mini_npz", "results.npz")
+        try:
+            os.remove(result_path)
+        except FileNotFoundError:
+            pass
+
+    def _wait_for_export(self, export_dir: str, timeout: float = 120.0, interval: float = 0.5) -> None:
+        """Wait for async mini_npz export to finish before eval reads it."""
+        result_path = os.path.join(export_dir, "exports", "mini_npz", "results.npz")
+        start = time.time()
+        last_error = None
+
+        while time.time() - start < timeout:
+            if os.path.exists(result_path) and os.path.getsize(result_path) > 0:
+                try:
+                    with np.load(result_path) as data:
+                        if "depth" in data.files and "extrinsics" in data.files:
+                            return
+                except (OSError, EOFError, zipfile.BadZipFile, ValueError) as exc:
+                    last_error = exc
+            time.sleep(interval)
+
+        detail = f" Last error: {last_error}" if last_error is not None else ""
+        raise TimeoutError(f"Timed out waiting for export: {result_path}.{detail}")
 
     def _load_gt_meta(self, export_dir: str) -> Dict:
         """
@@ -786,4 +818,3 @@ Examples:
             if not is_worker:
                 metrics = evaluator.eval()
                 evaluator.print_metrics(metrics)
-

@@ -67,6 +67,7 @@ class BenchmarkFreeGeometryDataset(Dataset):
         seed: int = 42,
         seeds_list: Optional[List[int]] = None,
         first_frame_ref: bool = False,
+        scenes: Optional[List[str]] = None,
     ):
         super().__init__()
 
@@ -89,13 +90,25 @@ class BenchmarkFreeGeometryDataset(Dataset):
         # Initialize benchmark dataset
         self.benchmark_dataset = DATASET_REGISTRY[dataset_name]()
 
-        # Get all scenes (no train/val split - use all scenes)
-        self.scenes = list(self.benchmark_dataset.SCENES)
+        # Get scenes (no train/val split - use all scenes unless explicitly filtered)
+        all_scenes = list(self.benchmark_dataset.SCENES)
+        if scenes is not None:
+            missing = sorted(set(scenes) - set(all_scenes))
+            if missing:
+                raise ValueError(
+                    f"Unknown scene(s) for {dataset_name}: {missing}. "
+                    f"Available: {all_scenes}"
+                )
+            self.scenes = [scene for scene in all_scenes if scene in scenes]
+        else:
+            self.scenes = all_scenes
 
         if len(self.scenes) == 0:
             raise ValueError(f"No scenes found for {dataset_name}")
 
-        print(f"Loaded {len(self.scenes)} scenes for {dataset_name} (all scenes for training)")
+        scene_note = "filtered scenes" if scenes is not None else "all scenes for training"
+        print(f"Loaded {len(self.scenes)} scenes for {dataset_name} ({scene_note})")
+        print(f"Scenes: {' '.join(self.scenes)}")
         print(f"Generating {samples_per_scene} samples per scene = {len(self.scenes) * samples_per_scene} total samples")
 
         # Image transforms

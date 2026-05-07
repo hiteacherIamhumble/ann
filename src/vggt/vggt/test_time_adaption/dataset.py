@@ -83,6 +83,7 @@ class VGGTFreeGeometryDataset(Dataset):
         paired_gap: int = 3,
         fixed_subset_seed: Optional[int] = None,
         fixed_subset_max_frames: int = 100,
+        scenes: Optional[List[str]] = None,
     ):
         super().__init__()
 
@@ -116,8 +117,18 @@ class VGGTFreeGeometryDataset(Dataset):
         # Initialize benchmark dataset
         self.benchmark_dataset = DATASET_REGISTRY[dataset_name]()
 
-        # Get all scenes (no train/val split - use all scenes)
-        self.scenes = list(self.benchmark_dataset.SCENES)
+        # Get scenes (no train/val split by default - use all scenes)
+        available_scenes = list(self.benchmark_dataset.SCENES)
+        if scenes is None:
+            self.scenes = available_scenes
+        else:
+            missing = [scene for scene in scenes if scene not in available_scenes]
+            if missing:
+                raise ValueError(
+                    f"Unknown scenes for {dataset_name}: {missing}. "
+                    f"Available scenes include: {available_scenes[:10]}"
+                )
+            self.scenes = list(scenes)
 
         if len(self.scenes) == 0:
             raise ValueError(f"No scenes found for {dataset_name}")

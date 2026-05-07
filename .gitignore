@@ -1,5 +1,6 @@
 # Python cache
 __pycache__/
+.cache/
 *.py[cod]
 
 # Distribution / packaging
@@ -37,6 +38,7 @@ temp*.png
 # Dataset
 data/
 checkpoints/
+Free-Geo_ckpts/
 .claude
 workspace
 results

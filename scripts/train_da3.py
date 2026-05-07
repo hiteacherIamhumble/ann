@@ -8,11 +8,18 @@ import time
 from datetime import datetime
 from typing import Optional
 
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+os.environ.setdefault("HF_HUB_ENDPOINT", os.environ["HF_ENDPOINT"])
+os.environ.setdefault("HF_HOME", os.path.join(PROJECT_ROOT, ".cache", "huggingface"))
+os.environ.setdefault("HF_HUB_CACHE", os.path.join(os.environ["HF_HOME"], "hub"))
+os.environ.setdefault("TRANSFORMERS_CACHE", os.environ["HF_HUB_CACHE"])
+
 import numpy as np
 import torch
 import torch.nn as nn
 from torch.cuda.amp import GradScaler, autocast
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 from torch.utils.tensorboard import SummaryWriter
 
 import sys
@@ -144,6 +151,10 @@ def _to_float(value) -> float:
     if torch.is_tensor(value):
         return float(value.detach().item())
     return float(value)
+
+
+def _log_elapsed(label: str, start_time: float) -> None:
+    print(f"{label} complete in {time.time() - start_time:.1f}s")
 
 
 def train_epoch(
@@ -282,8 +293,23 @@ def main() -> None:
         default="scannetpp",
         choices=["scannetpp", "eth3d", "7scenes", "hiroom", "dtu"],
     )
+    parser.add_argument(
+        "--datasets",
+        type=str,
+        nargs="+",
+        default=None,
+        choices=["scannetpp", "eth3d", "7scenes", "hiroom", "dtu"],
+        help="Train on multiple benchmark datasets with one shared adapter. Overrides --dataset.",
+    )
     parser.add_argument("--samples_per_scene", type=int, default=4)
     parser.add_argument("--seeds_list", type=int, nargs="+", default=None)
+    parser.add_argument(
+        "--scenes",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Restrict training to specific scene names. Intended for per-scene TTA.",
+    )
     parser.add_argument("--batch_size", type=int, default=2)
     parser.add_argument("--num_workers", type=int, default=4)
     parser.add_argument("--num_views", type=int, default=8)
@@ -292,6 +318,11 @@ def main() -> None:
     parser.add_argument("--lora_rank", type=int, default=16)
     parser.add_argument("--lora_alpha", type=float, default=16.0)
     parser.add_argument("--finetune", action="store_true")
+    parser.add_argument(
+        "--no_train_camera_token",
+        action="store_true",
+        help="Freeze the pretrained DA3 camera token instead of training it.",
+    )
 
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--lr", type=float, default=1e-4)
@@ -354,6 +385,8 @@ def main() -> None:
     config.model.model_name = args.model_name
     config.model.lora_rank = args.lora_rank
     config.model.lora_alpha = args.lora_alpha
+    if args.no_train_camera_token:
+        config.model.train_camera_token = False
     config.training.epochs = args.epochs
     config.training.lr = args.lr
     if args.warmup_steps is not None:
@@ -376,23 +409,31 @@ def main() -> None:
     config.training.device = str(device)
     print(f"Using device: {device}")
     print("\nConfiguration:")
-    print(f"  Dataset: {args.dataset}")
+    train_dataset_names = args.datasets if args.datasets is not None else [args.dataset]
+    print(f"  Dataset(s): {' '.join(train_dataset_names)}")
+    if args.scenes is not None:
+        print(f"  Scene filter: {' '.join(args.scenes)}")
     print(f"  Teacher views: {config.data.num_views}")
     print(f"  Student views: 4 (indices: {config.data.student_indices})")
     print(f"  Output layers: {config.model.output_layers}")
 
     samples_per_scene = len(args.seeds_list) if args.seeds_list is not None else args.samples_per_scene
     print("\nCreating dataset...")
-    train_dataset = BenchmarkFreeGeometryDataset(
-        dataset_name=args.dataset,
-        num_views=config.data.num_views,
-        image_size=config.data.image_size,
-        student_indices=config.data.student_indices,
-        augment=config.data.augment,
-        samples_per_scene=samples_per_scene,
-        seed=config.training.seed,
-        seeds_list=args.seeds_list,
-    )
+    train_datasets = [
+        BenchmarkFreeGeometryDataset(
+            dataset_name=dataset_name,
+            num_views=config.data.num_views,
+            image_size=config.data.image_size,
+            student_indices=config.data.student_indices,
+            augment=config.data.augment,
+            samples_per_scene=samples_per_scene,
+            seed=config.training.seed,
+            seeds_list=args.seeds_list,
+            scenes=args.scenes,
+        )
+        for dataset_name in train_dataset_names
+    ]
+    train_dataset = train_datasets[0] if len(train_datasets) == 1 else ConcatDataset(train_datasets)
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.data.batch_size,
@@ -404,20 +445,25 @@ def main() -> None:
     print(f"Train samples: {len(train_dataset)}")
 
     print("\nCreating models...")
+    model_start = time.time()
     teacher = TeacherModel(
         model_name=config.model.model_name,
         output_layers=config.model.output_layers,
         embed_dim=config.model.embed_dim,
     ).to(device)
+    _log_elapsed("Teacher model creation", model_start)
 
     if args.finetune:
+        model_start = time.time()
         student: nn.Module = DA3StudentFinetune(
             model_name=config.model.model_name,
             output_layers=config.model.output_layers,
             embed_dim=config.model.embed_dim,
             train_camera_token=config.model.train_camera_token,
         ).to(device)
+        _log_elapsed("Student finetune model creation", model_start)
     else:
+        model_start = time.time()
         student = StudentModel(
             model_name=config.model.model_name,
             output_layers=config.model.output_layers,
@@ -427,6 +473,7 @@ def main() -> None:
             lora_dropout=config.model.lora_dropout,
             train_camera_token=config.model.train_camera_token,
         ).to(device)
+        _log_elapsed("Student LoRA model creation", model_start)
 
     feat_criterion = PatchHuberCosineLoss(
         student_frame_indices=config.data.student_indices,
